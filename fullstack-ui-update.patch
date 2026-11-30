@@ -1,0 +1,727 @@
+diff --git a/.gitignore b/.gitignore
+index 6568ba5..4016ce5 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -36,3 +36,11 @@ build/
+ *.log
+ .env
+ .DS_Store
++
++### Frontend (ui/) ###
++ui/node_modules/
++ui/dist/
++ui/.env
++ui/.env.local
++ui/*.local
++ui/*.tsbuildinfo
+diff --git a/README.md b/README.md
+index fc8c592..1c3d9d0 100644
+--- a/README.md
++++ b/README.md
+@@ -1,476 +1,142 @@
+-# Payment Orchestration Platform
++# Payment Gateway + Aggregator Sandbox
+ 
+-A production-inspired payment orchestration platform built using Java and Spring Boot.
++A Spring Boot payment orchestration platform with a React console and hosted checkout.
++It simulates multiple PSPs, routes and fails over between them, guarantees idempotent charges, and delivers signed webhooks through Kafka. Everything runs in **sandbox / test mode** with pre-seeded demo data, so there is nothing to configure.
+ 
+-The system accepts merchant payment requests, routes transactions to different payment providers based on payment method, supports retries and failover handling, and guarantees idempotent payment execution using Redis.
++**Stack:** Java 21, Spring Boot 3.5, PostgreSQL 16, Redis 7, Kafka (KRaft), Resilience4j, React 18 + Vite + Tailwind.
+ 
+----
++## Features
+ 
+-# Features
++- **Strategy-based routing** per payment method, with priority rules editable at runtime (stored in Redis)
++- **Automatic failover** between simulated PSPs (Razorpay-Sim, Cashfree-Sim, Direct-Card-Gateway) using Resilience4j retries and circuit breakers
++- **Atomic idempotency**: Redis `SET NX`, so 20 parallel requests with one `Idempotency-Key` produce exactly one charge
++- **Two auth realms**: merchant/admin endpoints use `X-API-Key`; customer checkout uses only a scoped `cs_test_...` session token
++- **Attempt ledger**: every PSP attempt is stored (provider, latency, error code, fallback reason)
++- **Chaos controls**: set any PSP to `HEALTHY`, `DEGRADED_LATENCY` or `DOWN` live
++- **Webhooks over Kafka**: HMAC-SHA256 signed, retry + dead-letter topic, manual replay, built-in sandbox receiver. `app.kafka.enabled=false` falls back to in-process delivery
++- **Refunds**: full and partial
++- **Console UI**: KPIs, PSP health and chaos, routing rules, transaction explorer with attempt trace, webhook feed, hosted checkout
+ 
+-- Payment routing engine
+-- Provider failover handling
+-- Retry and circuit breaker support
+-- Redis-backed idempotency
+-- PostgreSQL persistence
+-- RESTful APIs
+-- OpenAPI / Swagger documentation
+-- Prometheus metrics support
+-- Integration + unit testing
+-- Production-inspired modular architecture
++## Quick start
+ 
+----
++Prerequisites: Java 21, Docker, Node 18+.
+ 
+-# Tech Stack
++### One command (starts everything)
+ 
+-| Layer | Technology |
+-|---|---|
+-| Language | Java 21 |
+-| Framework | Spring Boot 3 |
+-| Database | PostgreSQL 16 |
+-| Cache / Idempotency Store | Redis 7 |
+-| Build Tool | Maven 3.9+ |
+-| Resilience | Resilience4j |
+-| API Docs | SpringDoc OpenAPI |
+-| Metrics | Micrometer + Prometheus |
+-
+----
+-
+-# System Workflow
+-
+-```text
+-Merchant Request
+-      ↓
+-Payment Controller
+-      ↓
+-Idempotency Validation (Redis)
+-      ↓
+-Routing Engine
+-      ↓
+-Provider Connector
+-      ↓
+-Retry + Circuit Breaker Logic
+-      ↓
+-Persist Result (PostgreSQL)
+-      ↓
+-Return Response
+-```
+-
+----
+-
+-# Prerequisites
+-
+-Install the following before running the application.
+-
+-## Java 21
+-
+-```bash
+-java -version
+-```
+-
+-Expected:
+-
+-```bash
+-openjdk 21
+-```
+-
+-Download:
+-https://adoptium.net/
+-
+----
+-
+-## Maven 3.9+
+-
+-```bash
+-mvn -version
+-```
+-
+-Download:
+-https://maven.apache.org/download.cgi
+-
+----
+-
+-## Docker
+-
+-```bash
+-docker --version
+-```
+-
+-Download:
+-https://docs.docker.com/get-docker/
+-
+----
+-
+-# Running the Application
+-
+-## Step 1 — Start PostgreSQL and Redis
+-
+-```bash
+-docker run -d \
+-  --name payment-postgres \
+-  -e POSTGRES_DB=payment_orchestrator \
+-  -e POSTGRES_USER=app_user \
+-  -e POSTGRES_PASSWORD=app_secret \
+-  -p 5432:5432 \
+-  postgres:16-alpine
+-
+-docker run -d \
+-  --name payment-redis \
+-  -p 6379:6379 \
+-  redis:7-alpine
+-```
+-
+-Verify containers:
+-
+-```bash
+-docker ps
+-```
+-
+----
+-
+-## Step 2 — Clone the Repository
+-
+-```bash
+-git clone https://github.com/YOUR_USERNAME/payment-orchestration-platform.git
+-
+-cd payment-orchestration-platform
+-```
+-
+----
+-
+-## Step 3 — Build the Project
+-
+-```bash
+-mvn clean package -DskipTests
+-```
+-
+-Expected:
+-
+-```bash
+-BUILD SUCCESS
+-```
+-
+----
+-
+-## Step 4 — Run the Application
+-
+-```bash
+-mvn spring-boot:run
+-```
+-
+-Application starts at:
+-
+-```text
+-http://localhost:8080
++```powershell
++.\dev.ps1        # Windows PowerShell
+ ```
+-
+----
+-
+-# Health Check
+-
+ ```bash
+-curl http://localhost:8080/actuator/health
+-```
+-
+-Expected response:
+-
+-```json
+-{
+-  "status": "UP"
+-}
++./dev.sh         # Git Bash / macOS / Linux
+ ```
+ 
+----
+-
+-# API Usage
+-
+-# Create CARD Payment
+-
+-```bash
+-curl -X POST http://localhost:8080/api/v1/payments \
+-  -H "Content-Type: application/json" \
+-  -H "X-Idempotency-Key: payment-key-001" \
+-  -d '{
+-    "merchantId": "merchant-001",
+-    "amount": 150.00,
+-    "currency": "USD",
+-    "paymentMethod": "CARD"
+-  }'
+-```
+-
+-Example response:
+-
+-```json
+-{
+-  "paymentId": "a1b2c3d4",
+-  "status": "SUCCESS",
+-  "assignedProvider": "PROVIDER_A",
+-  "providerTransactionId": "PA-XXXXXXXX",
+-  "merchantId": "merchant-001",
+-  "amount": 150.00,
+-  "currency": "USD",
+-  "paymentMethod": "CARD"
+-}
+-```
+-
+----
+-
+-# Create UPI Payment
++### Or manually, in three terminals
+ 
+ ```bash
+-curl -X POST http://localhost:8080/api/v1/payments \
+-  -H "Content-Type: application/json" \
+-  -H "X-Idempotency-Key: payment-key-002" \
+-  -d '{
+-    "merchantId": "merchant-002",
+-    "amount": 500.00,
+-    "currency": "INR",
+-    "paymentMethod": "UPI"
+-  }'
+-```
+-
+----
+-
+-# Fetch Payment By ID
+-
+-```bash
+-curl http://localhost:8080/api/v1/payments/{paymentId}
+-```
+-
+----
+-
+-# Idempotency Demo
+-
+-Run this command twice using the same idempotency key.
+-
+-```bash
+-curl -X POST http://localhost:8080/api/v1/payments \
+-  -H "Content-Type: application/json" \
+-  -H "X-Idempotency-Key: idempotency-demo-key" \
+-  -d '{
+-    "merchantId": "merchant-demo",
+-    "amount": 200.00,
+-    "currency": "USD",
+-    "paymentMethod": "CARD"
+-  }'
+-```
+-
+-Both responses return the same `paymentId`, proving duplicate payments are prevented.
+-
+----
++# 1) infrastructure (Postgres, Redis, Kafka)
++docker compose up -d
+ 
+-# Swagger API Documentation
++# 2) backend  -> http://localhost:8080
++./mvnw spring-boot:run          # Windows PowerShell: .\mvnw.cmd spring-boot:run
+ 
+-Open in browser:
+-
+-```text
+-http://localhost:8080/swagger-ui/index.html
+-```
+-
+-Swagger provides:
+-- interactive API testing
+-- request/response schemas
+-- endpoint documentation
+-
+----
+-
+-# Running Tests
+-
+-```bash
+-mvn test
++# 3) UI       -> http://localhost:5173
++cd ui
++npm install
++npm run dev
+ ```
+ 
+-Expected:
++Wait for `Started PaymentOrchestrationApplication` in the backend log, then open **http://localhost:5173**.
+ 
+-```text
+-BUILD SUCCESS
+-```
++Run without Kafka: `KAFKA_ENABLED=false ./mvnw spring-boot:run`.
++If you ran an older version of this project, reset its schema first: `docker compose down -v`.
+ 
+----
++### Demo credentials (seeded on startup)
+ 
+-# Test Coverage
+-
+-| Suite | Purpose |
++| | |
+ |---|---|
+-| Integration Tests | End-to-end payment flow |
+-| Unit Tests | Routing and orchestration logic |
+-| Negative Tests | Validation and failure scenarios |
+-| Repository Tests | Database persistence validation |
+-
+----
+-
+-# Project Structure
+-
+-```text
+-src/main/java/com/payments/orchestrator/
+-├── controller/
+-│   └── PaymentController.java
+-├── service/
+-│   └── PaymentOrchestrationService.java
+-├── routing/
+-│   └── RoutingEngine.java
+-├── provider/
+-│   └── ProviderConnectors.java
+-├── idempotency/
+-│   └── IdempotencyStore.java
+-├── model/
+-│   ├── Payment.java
+-│   └── PaymentDTOs.java
+-├── repository/
+-│   └── PaymentRepository.java
+-└── exception/
+-    ├── PaymentExceptions.java
+-    └── GlobalExceptionHandler.java
+-```
+-
+----
+-
+-# Architecture Overview
+-
+-```text
+-Client
+-  ↓
+-PaymentController
+-  ↓
+-PaymentOrchestrationService
+-  ↓
+-Redis Idempotency Validation
+-  ↓
+-RoutingEngine
+-  ↓
+-Provider Connector
+-  ↓
+-Retry + Circuit Breaker
+-  ↓
+-PostgreSQL Persistence
+-  ↓
+-API Response
+-```
++| Merchant | `merch_demo_01` |
++| Secret / admin key | `sk_test_demo_secret` |
++| Public key | `pk_test_demo_public` |
++| Webhook secret | `whsec_test_demo_secret` |
+ 
+----
++The UI sends the secret key from `ui/.env.example` (`VITE_MERCHANT_API_KEY`), and the gear icon in the UI changes it at runtime. A key in a browser bundle is fine for a sandbox, but never do this with live keys.
+ 
+-# Reliability Features
++## Using the UI
+ 
+-| Feature | Purpose |
++| Route | What it is |
+ |---|---|
+-| Idempotency | Prevent duplicate payment execution |
+-| Retry Logic | Recover from temporary provider failures |
+-| Circuit Breakers | Prevent cascading failures |
+-| Provider Failover | Switch provider if one becomes unavailable |
+-| Stateless Design | Easier horizontal scaling |
+-| Validation Layer | Reject invalid requests early |
+-
+----
+-
+-# Planned Improvements
+-
+-## Scalability
+-
+-- Kafka-based asynchronous processing
+-- Distributed locking
+-- Read replicas
+-- Horizontal autoscaling
+-- Event-driven workflows
+-
+-## Observability
+-
+-- OpenTelemetry tracing
+-- Grafana dashboards
+-- Centralized logging
+-- Correlation IDs
+-
+-## Cloud-Native Deployment
+-
+-- Docker Compose
+-- Kubernetes deployment
+-- Rolling updates
+-- Externalized configuration
+-
+----
+-
+-# Planned Async Architecture
+-
+-```text
+-Merchant Request
+-      ↓
+-Save Payment as PENDING
+-      ↓
+-Publish Kafka Event
+-      ↓
+-Immediate API Response
+-
+-Background Worker
+-      ↓
+-Provider Processing
+-      ↓
+-Update Payment Status
+-      ↓
+-Webhook Notification
+-```
+-
+----
++| `/dashboard` | Merchant and operator console |
++| `/checkout` | Hosted customer checkout (auto-creates a demo session) |
++| `/checkout/:sessionToken` | Hosted checkout for a specific session |
+ 
+-# Troubleshooting
++A good demo flow:
+ 
+-## PostgreSQL or Redis Connection Refused
++1. **Dashboard**: generate a checkout session, then open the hosted checkout.
++2. **Checkout**: pay with the 1-click test credentials below. The customer sees no PSP details.
++3. **Dashboard**: click the payment to open the attempt trace. Try a partial refund.
++4. **Chaos**: set Direct-Card-Gateway to `DOWN`, pay by card, and watch the failover in the trace.
++5. **Webhooks**: watch the signed events arrive and replay one.
+ 
+-Check running containers:
++## Sandbox test triggers
+ 
+-```bash
+-docker ps
+-```
+-
+-Restart containers if necessary.
+-
+----
+-
+-## Build Failure
+-
+-Ensure Java 21 is installed:
++| Input | Result |
++|---|---|
++| Card `4111111111111111`, UPI `success@upi` | `SUCCEEDED` |
++| Card `4000000000000002`, UPI `fail@upi`, wallet `fail@wallet` | `FAILED` (`INSUFFICIENT_FUNDS`) |
++| UPI `pending@upi` | `PROCESSING`, then `SUCCEEDED` after 3-5 s with Kafka event and webhook |
++| Amount ending `.99` (e.g. `499.99`) | primary PSP times out and the payment fails over to the fallback |
+ 
+-```bash
+-java -version
+-```
++## API overview
+ 
+----
++| Realm | Endpoint |
++|---|---|
++| Merchant (`X-API-Key`) | `POST /api/v1/checkout/sessions` |
++| Merchant | `POST /api/v1/payments`, `GET /api/v1/payments`, `GET /api/v1/payments/{id}`, `POST /api/v1/payments/{id}/refund` |
++| Customer (token in path) | `GET /api/v1/checkout/sessions/{token}`, `POST .../{token}/pay`, `GET .../{token}/payment` |
++| Admin (`X-API-Key`) | `GET /api/v1/admin/providers`, `PATCH .../providers/{provider}/status`, `GET/PUT .../routing-rules[/{method}]` |
++| Admin | `GET .../payments/{id}/attempts`, `GET .../webhooks`, `POST .../webhooks/{id}/replay`, `GET .../metrics/summary` |
++| Sandbox | `POST/GET /api/v1/sandbox/webhook-sink` |
+ 
+-## Port 8080 Already In Use
++Swagger UI: http://localhost:8080/swagger-ui/index.html
+ 
+-Run on another port:
++## Tests
+ 
+ ```bash
+-mvn spring-boot:run \
+-  -Dspring-boot.run.arguments=--server.port=9090
++./mvnw test          # needs Docker (Testcontainers Redis); H2 + embedded Kafka otherwise
++cd ui && npm run build   # type-checks and builds the UI
+ ```
+ 
+----
+-
+-# Architectural Philosophy
+-
+-This project intentionally follows a modular monolith architecture before introducing distributed-system complexity.
++Covered: 20-thread idempotency, failover and circuit breaker, session security isolation, Kafka webhook delivery (signature and delivery log), pending UPI, refunds.
+ 
+-The goal is to:
+-- simplify development
+-- improve maintainability
+-- reduce operational overhead
+-- preserve transactional consistency
++## Postman and load tests
+ 
+-The internal modules are designed with clean boundaries so they can later evolve into independently deployable microservices if required.
++- Import `postman/payment-gateway-sandbox.postman_collection.json` and run it with the Collection Runner (top to bottom, about 15 s).
++- Load test (needs [k6](https://k6.io)): `k6 run load-tests/payment-burst.js`. Override with `-e BASE_URL=... -e API_KEY=...`.
+ 
+----
++## Configuration
+ 
+-# Future Goals
++Everything has a default that matches `docker-compose.yml`. Optional overrides:
+ 
+-- Multi-provider smart routing
+-- Dynamic provider health scoring
+-- Real payment gateway integrations
+-- Async settlement workflows
+-- Fraud detection hooks
+-- Merchant webhook infrastructure
+-- Distributed tracing support
+-
+----
++| Variable | Default |
++|---|---|
++| `DB_URL` / `DB_USER` / `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/payment_orchestrator` / `app_user` / `app_secret` |
++| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` |
++| `KAFKA_BOOTSTRAP_SERVERS` / `KAFKA_ENABLED` | `localhost:9092` / `true` |
++| `VITE_API_BASE_URL` / `VITE_MERCHANT_API_KEY` (in `ui/.env`) | `http://localhost:8080` / `sk_test_demo_secret` |
+ 
+-# License
++## Troubleshooting
+ 
+-This project is intended for educational and portfolio purposes.
++| Symptom | Fix |
++|---|---|
++| UI shows "Backend Connection Warning" | Backend isn't up yet, or `VITE_API_BASE_URL` is wrong. Check http://localhost:8080/actuator/health |
++| Port 5432 / 6379 already allocated | Stop old containers: `docker rm -f payment-postgres payment-redis` |
++| `password authentication failed` | Old Postgres volume: `docker compose down -v` |
++| Port 8080 or 5173 in use | Backend: `--server.port=9090`; UI: `npm run dev -- --port 5174`. Update the UI base URL via the gear icon. CORS allows any `localhost` port |
++| Webhook feed empty | With Kafka on, delivery is asynchronous. Wait a few seconds, or start with `KAFKA_ENABLED=false` |
++
++## Known limits (sandbox scope)
++
++- Pending UPI resolution is an in-memory timer: a restart during the 3-5 s window leaves that payment `PROCESSING`.
++- `webhook_url` is merchant-supplied and called server-side: add an allowlist or private-range block before any public deployment (SSRF).
++- API keys are stored in plaintext and the schema uses `ddl-auto: update` (use hashed keys and Flyway for production).
++- Idempotency compares keys only, not request bodies.
+diff --git a/dev.ps1 b/dev.ps1
+new file mode 100644
+index 0000000..b4aa42f
+--- /dev/null
++++ b/dev.ps1
+@@ -0,0 +1,18 @@
++# Starts Postgres + Redis + Kafka, then the Spring Boot backend and the Vite UI in two windows.
++# Usage (PowerShell, from the repo root):  .\dev.ps1
++$ErrorActionPreference = 'Stop'
++$root = $PSScriptRoot
++
++Write-Host '==> Starting infrastructure (docker compose)...'
++docker compose up -d
++if ($LASTEXITCODE -ne 0) { throw 'docker compose failed - is Docker Desktop running?' }
++
++Write-Host '==> Starting backend on http://localhost:8080 ...'
++Start-Process powershell -ArgumentList '-NoExit', '-Command', "Set-Location '$root'; .\mvnw.cmd spring-boot:run"
++
++Write-Host '==> Starting UI on http://localhost:5173 ...'
++Start-Process powershell -ArgumentList '-NoExit', '-Command', "Set-Location '$root\ui'; if (-not (Test-Path node_modules)) { npm install }; npm run dev"
++
++Write-Host ''
++Write-Host 'Open http://localhost:5173 once the backend log shows "Started PaymentOrchestrationApplication".'
++Write-Host 'Stop: close the two windows, then run: docker compose down'
+diff --git a/dev.sh b/dev.sh
+new file mode 100755
+index 0000000..319044e
+--- /dev/null
++++ b/dev.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++# Starts infra, backend and UI together. Usage (Git Bash / macOS / Linux, repo root):  ./dev.sh
++# Ctrl+C stops the backend and UI; run `docker compose down` to stop the containers.
++set -euo pipefail
++cd "$(dirname "$0")"
++
++echo "==> Starting infrastructure (docker compose)..."
++docker compose up -d
++
++echo "==> Starting backend on http://localhost:8080 ..."
++./mvnw spring-boot:run &
++BACKEND_PID=$!
++
++echo "==> Starting UI on http://localhost:5173 ..."
++( cd ui && { [ -d node_modules ] || npm install; } && npm run dev ) &
++UI_PID=$!
++
++trap 'kill $BACKEND_PID $UI_PID 2>/dev/null || true' INT TERM EXIT
++wait
+diff --git a/ui/src/pages/CheckoutPage.tsx b/ui/src/pages/CheckoutPage.tsx
+index bd44581..05b9b17 100644
+--- a/ui/src/pages/CheckoutPage.tsx
++++ b/ui/src/pages/CheckoutPage.tsx
+@@ -16,7 +16,7 @@ import {
+   Loader2,
+ } from 'lucide-react';
+ import { checkoutApi, merchantApi } from '../api/client';
+-import type { PaymentMethod, PaymentResponse, PublicSessionResponse } from '../types/api';
++import type { PaymentMethod, PaymentResponse, PaymentStatus, PublicSessionResponse } from '../types/api';
+ import {
+   detectCardBrand,
+   formatCardNumber,
+@@ -34,6 +34,8 @@ interface CheckoutPageProps {
+   onSessionActive: (token: string) => void;
+ }
+ 
++const PAID_STATUSES: PaymentStatus[] = ['SUCCEEDED', 'REFUNDED', 'PARTIAL_REFUNDED'];
++
+ const WALLET_OPTIONS = [
+   { id: 'paytm@wallet', name: 'Paytm Wallet', sub: 'Instant wallet debit', tag: 'WALLET' },
+   { id: 'amazonpay@wallet', name: 'Amazon Pay', sub: '1-click wallet pay', tag: 'WALLET' },
+@@ -441,7 +443,7 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
+                 </div>
+                 <div className="mt-6 font-mono text-xs text-slate-400">Ref: {payment.paymentId}</div>
+               </div>
+-            ) : payment?.status === 'SUCCEEDED' ? (
++            ) : payment && PAID_STATUSES.includes(payment.status) ? (
+               /* RECEIPT STATE (zero PSP internals exposed) */
+               <div className="py-4">
+                 <div className="flex flex-col items-center text-center">
+@@ -484,6 +486,14 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
+                       {formatTimestamp(payment.updatedAt || payment.createdAt)}
+                     </span>
+                   </div>
++                  {Number(payment.refundedAmount) > 0 && (
++                    <div className="flex items-center justify-between">
++                      <span className="text-slate-500">Refunded</span>
++                      <span className="font-mono text-indigo-700">
++                        {formatCurrency(payment.refundedAmount, payment.currency)}
++                      </span>
++                    </div>
++                  )}
+                   <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-bold text-slate-900">
+                     <span>Amount Paid</span>
+                     <span className="font-mono">{formatCurrency(payment.amount, payment.currency)}</span>
+diff --git a/ui/src/pages/DashboardPage.tsx b/ui/src/pages/DashboardPage.tsx
+index eadd75d..73e8508 100644
+--- a/ui/src/pages/DashboardPage.tsx
++++ b/ui/src/pages/DashboardPage.tsx
+@@ -40,6 +40,7 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
+   const [methodFilter, setMethodFilter] = useState('ALL');
+   const [providerFilter, setProviderFilter] = useState('ALL');
+   const [searchQuery, setSearchQuery] = useState('');
++  const [debouncedQuery, setDebouncedQuery] = useState('');
+ 
+   const [selectedPayment, setSelectedPayment] = useState<PaymentResponse | null>(null);
+ 
+@@ -57,7 +58,7 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
+             status: statusFilter,
+             paymentMethod: methodFilter,
+             provider: providerFilter,
+-            q: searchQuery,
++            q: debouncedQuery,
+           }),
+           adminApi.getWebhooks(),
+         ]);
+@@ -98,9 +99,15 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
+         if (!silent) setLoading(false);
+       }
+     },
+-    [statusFilter, methodFilter, providerFilter, searchQuery, addToast],
++    [statusFilter, methodFilter, providerFilter, debouncedQuery, addToast],
+   );
+ 
++  // Debounce the search box (300 ms) so typing doesn't fire a request per keystroke
++  useEffect(() => {
++    const t = window.setTimeout(() => setDebouncedQuery(searchQuery), 300);
++    return () => window.clearTimeout(t);
++  }, [searchQuery]);
++
+   // Initial + filter-driven fetch
+   useEffect(() => {
+     fetchAll(false);
