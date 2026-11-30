@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: payment-orchestration
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/payment_orchestrator}
+    username: ${DB_USER:app_user}
+    password: ${DB_PASSWORD:app_secret}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 3000
+    consumer:
+      group-id: webhook-dispatcher
+      auto-offset-reset: earliest
+
+payment:
+  idempotency:
+    ttl-seconds: 86400
+
+app:
+  kafka:
+    enabled: ${KAFKA_ENABLED:true}
+  checkout:
+    session-ttl-minutes: 30
+  demo:
+    webhook-url: ""          # empty = use built-in /api/v1/sandbox/webhook-sink
+  sandbox:
+    timeout-ms: 300
+    degraded-latency-ms: 800
+    pending-min-ms: 3000
+    pending-max-ms: 5000
+    idempotency-wait-ms: 15000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+  retry:
+    configs:
+      default:
+        maxAttempts: 2
+        waitDuration: 50ms
+        retryExceptions:
+          - "com.payments.system.exception.PaymentExceptions$ProviderUnavailableException"
+        ignoreExceptions:
+          - "io.github.resilience4j.circuitbreaker.CallNotPermittedException"
