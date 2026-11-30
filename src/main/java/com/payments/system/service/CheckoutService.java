@@ -64,6 +64,14 @@ public class CheckoutService {
                 methods, s.getOrderReference(), s.getReturnUrl(), s.getExpiresAt());
     }
 
+    public PaymentResponse getPublicPayment(String token) {
+        CheckoutSession s = load(token);
+        if (s.getPaymentId() == null) {
+            throw new NotFoundException("No payment recorded for this checkout session yet");
+        }
+        return gateway.getPublicPayment(s.getPaymentId());
+    }
+
     public PaymentResponse pay(String token, String rawIdempotencyKey, PayRequest req) {
         CheckoutSession s = load(token);
         Merchant m = merchants.findById(s.getMerchantId())

@@ -31,6 +31,12 @@ public class CheckoutController {
         return checkoutService.getPublic(sessionToken);
     }
 
+    /** Customer-safe payment status poll endpoint for async flows like pending@upi. */
+    @GetMapping("/{sessionToken}/payment")
+    public PaymentResponse getPayment(@PathVariable String sessionToken) {
+        return checkoutService.getPublicPayment(sessionToken);
+    }
+
     @PostMapping("/{sessionToken}/pay")
     public ResponseEntity<PaymentResponse> pay(
             @PathVariable String sessionToken,

@@ -18,6 +18,7 @@ import java.util.UUID;
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> findByIdempotencyKey(String idempotencyKey);
     boolean existsByIdempotencyKey(String idempotencyKey);
+    List<Payment> findTop200ByMerchantIdOrderByCreatedAtDesc(String merchantId);
     long countByStatusIn(Collection<PaymentStatus> statuses);
     long countByStatus(PaymentStatus status);
 

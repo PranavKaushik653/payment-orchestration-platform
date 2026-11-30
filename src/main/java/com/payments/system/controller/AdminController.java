@@ -3,6 +3,7 @@ package com.payments.system.controller;
 import com.payments.system.dto.*;
 import com.payments.system.enums.PaymentMethod;
 import com.payments.system.enums.Provider;
+import com.payments.system.enums.ProviderHealthStatus;
 import com.payments.system.provider.ProviderConnector;
 import com.payments.system.provider.ProviderHealthRegistry;
 import com.payments.system.repository.PaymentAttemptRepository;
@@ -15,6 +16,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,15 +38,25 @@ public class AdminController {
 
     @GetMapping("/providers")
     public List<Map<String, Object>> providers() {
-        return routingEngine.connectors().stream().map(this::describe).toList();
+        Map<Provider, ProviderStats> stats = loadProviderStats();
+        return routingEngine.connectors().stream()
+                .map(c -> describe(c, stats.get(c.getProvider())))
+                .toList();
     }
 
     @PatchMapping("/providers/{provider}/status")
     public Map<String, Object> setStatus(@PathVariable Provider provider,
                                          @Valid @RequestBody ProviderStatusRequest req) {
         healthRegistry.set(provider, req.getStatus());
+        if (req.getStatus() == ProviderHealthStatus.HEALTHY) {
+            circuitBreakerRegistry.circuitBreaker(provider.name()).reset();
+        }
+        ProviderStats stats = loadProviderStats().get(provider);
         return routingEngine.connectors().stream()
-                .filter(c -> c.getProvider() == provider).findFirst().map(this::describe).orElseThrow();
+                .filter(c -> c.getProvider() == provider)
+                .findFirst()
+                .map(c -> describe(c, stats))
+                .orElseThrow();
     }
 
     @GetMapping("/routing-rules")
@@ -79,11 +92,30 @@ public class AdminController {
         return metricsService.summary();
     }
 
-    private Map<String, Object> describe(ProviderConnector c) {
-        return Map.of(
-                "provider", c.getProvider(),
-                "status", healthRegistry.get(c.getProvider()),
-                "supportedMethods", c.supportedMethods(),
-                "circuitBreaker", circuitBreakerRegistry.circuitBreaker(c.getProvider().name()).getState().name());
+    private record ProviderStats(long totalAttempts, double successRate, double avgLatencyMs) {}
+
+    private Map<Provider, ProviderStats> loadProviderStats() {
+        Map<Provider, ProviderStats> map = new EnumMap<>(Provider.class);
+        for (Object[] row : attemptRepository.statsByProvider()) {
+            Provider p = (Provider) row[0];
+            long total = ((Number) row[1]).longValue();
+            long succeeded = row[2] == null ? 0L : ((Number) row[2]).longValue();
+            double avgLat = row[3] == null ? 0.0 : ((Number) row[3]).doubleValue();
+            double rate = total == 0 ? 1.0 : (double) succeeded / total;
+            map.put(p, new ProviderStats(total, rate, Math.round(avgLat * 10.0) / 10.0));
+        }
+        return map;
+    }
+
+    private Map<String, Object> describe(ProviderConnector c, ProviderStats stats) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("provider", c.getProvider());
+        out.put("status", healthRegistry.get(c.getProvider()));
+        out.put("supportedMethods", c.supportedMethods());
+        out.put("circuitBreaker", circuitBreakerRegistry.circuitBreaker(c.getProvider().name()).getState().name());
+        out.put("totalAttempts", stats == null ? 0L : stats.totalAttempts());
+        out.put("successRate", stats == null ? null : stats.successRate());
+        out.put("avgLatencyMs", stats == null ? null : stats.avgLatencyMs());
+        return out;
     }
 }

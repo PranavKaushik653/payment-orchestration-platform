@@ -38,7 +38,7 @@ public class AuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String path = req.getRequestURI();
-        if (!path.startsWith("/api/v1/")) {
+        if (!path.startsWith("/api/v1/") || "OPTIONS".equalsIgnoreCase(req.getMethod())) {
             chain.doFilter(req, res);
             return;
         }

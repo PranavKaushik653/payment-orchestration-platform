@@ -101,6 +101,28 @@ public class PaymentGatewayService {
                 .orElseThrow(() -> new PaymentNotFoundException(paymentId.toString()));
     }
 
+    public PaymentResponse getPublicPayment(UUID paymentId) {
+        return paymentRepository.findById(paymentId)
+                .map(PaymentResponse::from)
+                .map(PaymentResponse::toPublic)
+                .orElseThrow(() -> new PaymentNotFoundException(paymentId.toString()));
+    }
+
+    public List<PaymentResponse> listPayments(Merchant merchant, PaymentStatus status,
+                                              PaymentMethod method, Provider provider, String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        return paymentRepository.findTop200ByMerchantIdOrderByCreatedAtDesc(merchant.getId()).stream()
+                .filter(p -> status == null || p.getStatus() == status)
+                .filter(p -> method == null || p.getPaymentMethod() == method)
+                .filter(p -> provider == null || p.getAssignedProvider() == provider)
+                .filter(p -> q.isEmpty()
+                        || p.getId().toString().toLowerCase().contains(q)
+                        || (p.getIdempotencyKey() != null && p.getIdempotencyKey().toLowerCase().contains(q))
+                        || (p.getOrderReference() != null && p.getOrderReference().toLowerCase().contains(q)))
+                .map(PaymentResponse::from)
+                .toList();
+    }
+
     // ───────────────────────── internals ─────────────────────────
 
     private PaymentResponse replay(String key) {
