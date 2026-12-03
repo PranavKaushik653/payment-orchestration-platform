@@ -34,18 +34,18 @@ public class MetricsService {
     @Value("${app.kafka.enabled:false}")
     private boolean kafkaEnabled;
 
-    public Map<String, Object> summary() {
-        long succeeded = payments.countByStatusIn(CAPTURED);
-        long failed = payments.countByStatus(PaymentStatus.FAILED);
+    public Map<String, Object> summary(String merchantId) {
+        long succeeded = payments.countByMerchantIdAndStatusIn(merchantId, CAPTURED);
+        long failed = payments.countByMerchantIdAndStatus(merchantId, PaymentStatus.FAILED);
         long decided = succeeded + failed;
 
         Map<String, Object> volume = new LinkedHashMap<>();
-        for (Object[] row : payments.volumeByCurrency(CAPTURED)) volume.put((String) row[0], row[1]);
+        for (Object[] row : payments.volumeByCurrency(merchantId, CAPTURED)) volume.put((String) row[0], row[1]);
 
         Map<String, Object> perPsp = new LinkedHashMap<>();
-        for (Object[] row : attempts.countByProvider()) perPsp.put(String.valueOf(row[0]), row[1]);
+        for (Object[] row : attempts.countByProvider(merchantId)) perPsp.put(String.valueOf(row[0]), row[1]);
 
-        List<Long> latencies = new ArrayList<>(attempts.recentLatencies(PageRequest.of(0, 1000)));
+        List<Long> latencies = new ArrayList<>(attempts.recentLatencies(merchantId, PageRequest.of(0, 1000)));
         Collections.sort(latencies);
         Long p95 = latencies.isEmpty() ? null : latencies.get((int) Math.max(0, Math.ceil(latencies.size() * 0.95) - 1));
 
@@ -56,9 +56,9 @@ public class MetricsService {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("successRate", decided == 0 ? null : (double) succeeded / decided);
-        out.put("totalPayments", payments.count());
+        out.put("totalPayments", payments.countByMerchantId(merchantId));
         out.put("totalVolumeByCurrency", volume);
-        out.put("failoverCount", attempts.countByFallbackReasonIsNotNull());
+        out.put("failoverCount", attempts.countFailovers(merchantId));
         out.put("p95LatencyMs", p95);
         out.put("perPspDistribution", perPsp);
         out.put("connectivity", connectivity);

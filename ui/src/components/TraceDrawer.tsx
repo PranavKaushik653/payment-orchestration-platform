@@ -10,7 +10,7 @@ import {
   Code2,
   Loader2,
 } from 'lucide-react';
-import { adminApi, merchantApi } from '../api/client';
+import { consoleApi, merchantApi } from '../api/client';
 import type { AttemptResponse, PaymentResponse } from '../types/api';
 import {
   formatCurrency,
@@ -40,7 +40,7 @@ export function TraceDrawer({ payment, onClose, onPaymentUpdated }: TraceDrawerP
     if (!payment) return;
     setRefundAmount('');
     setLoadingAttempts(true);
-    adminApi
+    consoleApi
       .getPaymentAttempts(payment.paymentId)
       .then(setAttempts)
       .catch((err) => {

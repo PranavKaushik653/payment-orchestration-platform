@@ -10,6 +10,7 @@ import com.payments.system.model.CheckoutSession;
 import com.payments.system.model.Merchant;
 import com.payments.system.repository.CheckoutSessionRepository;
 import com.payments.system.repository.MerchantRepository;
+import com.payments.system.security.WebhookUrlPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -31,11 +32,13 @@ public class CheckoutService {
     private final MerchantRepository merchants;
     private final PaymentGatewayService gateway;
     private final IdempotencyStore idempotencyStore;
+    private final WebhookUrlPolicy webhookUrlPolicy;
 
     @Value("${app.checkout.session-ttl-minutes:30}")
     private long ttlMinutes;
 
     public SessionResponse create(Merchant merchant, CreateSessionRequest r) {
+        if (r.getWebhookUrl() != null && !r.getWebhookUrl().isBlank()) webhookUrlPolicy.requireSafe(r.getWebhookUrl());
         byte[] bytes = new byte[24];
         RANDOM.nextBytes(bytes);
         String token = "cs_test_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

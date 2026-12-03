@@ -68,7 +68,7 @@ class KafkaWebhookDeliveryTest extends AbstractIntegrationTest {
                 });
 
         // manual replay works and increments attempt_count
-        mockMvc.perform(post("/api/v1/admin/webhooks/" + d.getId() + "/replay").header("X-API-Key", SK));
+        mockMvc.perform(post("/api/v1/console/webhooks/" + d.getId() + "/replay").header("X-API-Key", SK));
         assertThat(deliveries.findById(d.getId()).orElseThrow().getAttemptCount()).isEqualTo(2);
     }
 }

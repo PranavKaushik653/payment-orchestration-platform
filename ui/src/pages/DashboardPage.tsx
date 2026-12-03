@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
-import { adminApi, merchantApi } from '../api/client';
+import { consoleApi, merchantApi } from '../api/client';
 import type {
   MetricsSummary,
   PaymentResponse,
@@ -40,6 +40,7 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
   const [methodFilter, setMethodFilter] = useState('ALL');
   const [providerFilter, setProviderFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
 
   const [selectedPayment, setSelectedPayment] = useState<PaymentResponse | null>(null);
 
@@ -50,16 +51,16 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
       if (!silent) setLoading(true);
       try {
         const [m, p, r, txns, wh] = await Promise.all([
-          adminApi.getMetricsSummary(),
-          adminApi.getProviders(),
-          adminApi.getRoutingRules(),
+          consoleApi.getMetricsSummary(),
+          consoleApi.getProviders(),
+          consoleApi.getRoutingRules(),
           merchantApi.listPayments({
             status: statusFilter,
             paymentMethod: methodFilter,
             provider: providerFilter,
-            q: searchQuery,
+            q: debouncedQuery,
           }),
-          adminApi.getWebhooks(),
+          consoleApi.getWebhooks(),
         ]);
 
         setMetrics(m);
@@ -98,20 +99,26 @@ export function DashboardPage({ onSessionCreated }: DashboardPageProps) {
         if (!silent) setLoading(false);
       }
     },
-    [statusFilter, methodFilter, providerFilter, searchQuery, addToast],
+    [statusFilter, methodFilter, providerFilter, debouncedQuery, addToast],
   );
+
+  // Debounce the search box (300 ms) so typing doesn't fire a request per keystroke
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(searchQuery), 300);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
 
   // Initial + filter-driven fetch
   useEffect(() => {
     fetchAll(false);
   }, [fetchAll]);
 
-  // Auto-refresh polling every 3s
+  // Auto-refresh polling every 5s
   useEffect(() => {
     if (!livePolling) return;
     const timer = window.setInterval(() => {
       fetchAll(true);
-    }, 3000);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [livePolling, fetchAll]);
 

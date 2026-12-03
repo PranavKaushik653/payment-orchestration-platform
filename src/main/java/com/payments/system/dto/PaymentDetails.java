@@ -12,4 +12,10 @@ public class PaymentDetails {
     private String cardCvv;
     private String upiId;
     private String walletId;
+
+    /** Never expose card data through logs or exception messages. */
+    @Override
+    public String toString() {
+        return "PaymentDetails[redacted]";
+    }
 }

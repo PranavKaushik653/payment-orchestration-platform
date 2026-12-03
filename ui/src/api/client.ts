@@ -1,6 +1,9 @@
 import type {
+  AccountResponse,
+  ApiKeyIssued,
   AttemptResponse,
   CreateSessionRequest,
+  LoginResponse,
   MetricsSummary,
   PaymentMethod,
   PaymentResponse,
@@ -17,11 +20,11 @@ import type {
 const DEFAULT_BASE =
   import.meta.env.VITE_API_BASE_URL ||
   import.meta.env.NEXT_PUBLIC_API_BASE_URL ||
-  'http://localhost:8080';
+  'http://localhost:8085';
 
-const DEFAULT_API_KEY = import.meta.env.VITE_MERCHANT_API_KEY || 'sk_test_demo_secret';
-const STORAGE_API_KEY = 'payorchestra.merchant_api_key';
-const STORAGE_BASE_URL = 'payorchestra.api_base_url';
+// The console token lives in sessionStorage: it is cleared when the tab closes and is never sent to the checkout realm.
+const STORAGE_TOKEN = 'payorchestra.console_token';
+export const UNAUTHORIZED_EVENT = 'payorchestra:unauthorized';
 
 export class ApiError extends Error {
   status: number;
@@ -37,23 +40,17 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  const override = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_BASE_URL) : null;
-  const raw = (override && override.trim()) || DEFAULT_BASE;
-  return raw.replace(/\/+$/, '');
+  return DEFAULT_BASE.replace(/\/+$/, '');
 }
 
-export function getMerchantApiKey(): string {
-  const override = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_API_KEY) : null;
-  return (override && override.trim()) || DEFAULT_API_KEY;
+export function getAuthToken(): string | null {
+  return typeof window === 'undefined' ? null : sessionStorage.getItem(STORAGE_TOKEN);
 }
 
-export function setApiConfig(baseUrl: string, apiKey: string): void {
+export function setAuthToken(token: string | null): void {
   if (typeof window === 'undefined') return;
-  if (baseUrl.trim()) localStorage.setItem(STORAGE_BASE_URL, baseUrl.trim().replace(/\/+$/, ''));
-  else localStorage.removeItem(STORAGE_BASE_URL);
-
-  if (apiKey.trim()) localStorage.setItem(STORAGE_API_KEY, apiKey.trim());
-  else localStorage.removeItem(STORAGE_API_KEY);
+  if (token) sessionStorage.setItem(STORAGE_TOKEN, token);
+  else sessionStorage.removeItem(STORAGE_TOKEN);
 }
 
 async function request<T>(
@@ -67,7 +64,8 @@ async function request<T>(
     headers.set('Content-Type', 'application/json');
   }
   if (merchantAuth) {
-    headers.set('X-API-Key', getMerchantApiKey());
+    const token = getAuthToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
   }
 
   let res: Response;
@@ -95,6 +93,11 @@ async function request<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 401 && merchantAuth) {
+      // session expired or revoked: drop it and let the app send the user to the login page
+      setAuthToken(null);
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     const obj = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>;
     const message =
       (typeof obj.message === 'string' && obj.message) ||
@@ -111,7 +114,7 @@ async function request<T>(
   return parsed as T;
 }
 
-// ─── Customer Checkout Realm (cs_test_ token in path, NEVER sends X-API-Key) ───
+// ─── Customer Checkout Realm (cs_test_ token in path, never sends the console token) ───
 
 export const checkoutApi = {
   getSession(sessionToken: string): Promise<PublicSessionResponse> {
@@ -131,7 +134,49 @@ export const checkoutApi = {
   },
 };
 
-// ─── Merchant & Operator Console Realm (X-API-Key authenticated) ───
+// ─── Authentication (public endpoints) ───
+
+export const authApi = {
+  login(username: string, password: string): Promise<LoginResponse> {
+    return request<LoginResponse>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+
+  signup(username: string, password: string, businessName: string): Promise<LoginResponse> {
+    return request<LoginResponse>('/api/v1/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, businessName }),
+    });
+  },
+
+  logout(): Promise<void> {
+    return request<void>('/api/v1/auth/logout', { method: 'POST', merchantAuth: true });
+  },
+};
+
+// ─── Signed-in merchant account (console token authenticated) ───
+
+export const accountApi = {
+  get(): Promise<AccountResponse> {
+    return request<AccountResponse>('/api/v1/console/account', { merchantAuth: true });
+  },
+
+  setWebhookUrl(webhookUrl: string | null): Promise<AccountResponse> {
+    return request<AccountResponse>('/api/v1/console/account/webhook-url', {
+      method: 'PUT',
+      merchantAuth: true,
+      body: JSON.stringify({ webhookUrl }),
+    });
+  },
+
+  rotateApiKey(): Promise<ApiKeyIssued> {
+    return request<ApiKeyIssued>('/api/v1/console/account/api-key/rotate', { method: 'POST', merchantAuth: true });
+  },
+};
+
+// ─── Merchant console realm (every call is scoped to the signed-in merchant) ───
 
 export const merchantApi = {
   createSession(payload: CreateSessionRequest): Promise<SessionResponse> {
@@ -192,13 +237,13 @@ export const merchantApi = {
   },
 };
 
-export const adminApi = {
+export const consoleApi = {
   getProviders(): Promise<ProviderSummary[]> {
-    return request<ProviderSummary[]>('/api/v1/admin/providers', { merchantAuth: true });
+    return request<ProviderSummary[]>('/api/v1/console/providers', { merchantAuth: true });
   },
 
   setProviderStatus(provider: ProviderName, status: ProviderHealthStatus): Promise<ProviderSummary> {
-    return request<ProviderSummary>(`/api/v1/admin/providers/${provider}/status`, {
+    return request<ProviderSummary>(`/api/v1/console/providers/${provider}/status`, {
       method: 'PATCH',
       merchantAuth: true,
       body: JSON.stringify({ status }),
@@ -206,11 +251,11 @@ export const adminApi = {
   },
 
   getRoutingRules(): Promise<RoutingRulesMap> {
-    return request<RoutingRulesMap>('/api/v1/admin/routing-rules', { merchantAuth: true });
+    return request<RoutingRulesMap>('/api/v1/console/routing-rules', { merchantAuth: true });
   },
 
   updateRoutingRule(method: PaymentMethod, providers: ProviderName[]): Promise<RoutingRulesMap> {
-    return request<RoutingRulesMap>(`/api/v1/admin/routing-rules/${method}`, {
+    return request<RoutingRulesMap>(`/api/v1/console/routing-rules/${method}`, {
       method: 'PUT',
       merchantAuth: true,
       body: JSON.stringify({ providers }),
@@ -218,23 +263,23 @@ export const adminApi = {
   },
 
   getPaymentAttempts(paymentId: string): Promise<AttemptResponse[]> {
-    return request<AttemptResponse[]>(`/api/v1/admin/payments/${encodeURIComponent(paymentId)}/attempts`, {
+    return request<AttemptResponse[]>(`/api/v1/console/payments/${encodeURIComponent(paymentId)}/attempts`, {
       merchantAuth: true,
     });
   },
 
   getWebhooks(): Promise<WebhookDeliveryResponse[]> {
-    return request<WebhookDeliveryResponse[]>('/api/v1/admin/webhooks', { merchantAuth: true });
+    return request<WebhookDeliveryResponse[]>('/api/v1/console/webhooks', { merchantAuth: true });
   },
 
   replayWebhook(deliveryId: string): Promise<WebhookDeliveryResponse> {
-    return request<WebhookDeliveryResponse>(`/api/v1/admin/webhooks/${encodeURIComponent(deliveryId)}/replay`, {
+    return request<WebhookDeliveryResponse>(`/api/v1/console/webhooks/${encodeURIComponent(deliveryId)}/replay`, {
       method: 'POST',
       merchantAuth: true,
     });
   },
 
   getMetricsSummary(): Promise<MetricsSummary> {
-    return request<MetricsSummary>('/api/v1/admin/metrics/summary', { merchantAuth: true });
+    return request<MetricsSummary>('/api/v1/console/metrics/summary', { merchantAuth: true });
   },
 };

@@ -16,7 +16,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import { checkoutApi, merchantApi } from '../api/client';
-import type { PaymentMethod, PaymentResponse, PublicSessionResponse } from '../types/api';
+import { useAuth } from '../auth/AuthContext';
+import type { PaymentMethod, PaymentResponse, PaymentStatus, PublicSessionResponse } from '../types/api';
 import {
   detectCardBrand,
   formatCardNumber,
@@ -33,6 +34,8 @@ import { SkeletonBlock } from '../components/Skeleton';
 interface CheckoutPageProps {
   onSessionActive: (token: string) => void;
 }
+
+const PAID_STATUSES: PaymentStatus[] = ['SUCCEEDED', 'REFUNDED', 'PARTIAL_REFUNDED'];
 
 const WALLET_OPTIONS = [
   { id: 'paytm@wallet', name: 'Paytm Wallet', sub: 'Instant wallet debit', tag: 'WALLET' },
@@ -105,11 +108,18 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
   const [lastInstrumentLabel, setLastInstrumentLabel] = useState('');
   const [creatingFailover, setCreatingFailover] = useState(false);
 
+  const { isAuthenticated } = useAuth();
+
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey('chk'));
 
   // Auto-create a sandbox session if user navigates to /checkout directly without a token
   useEffect(() => {
     if (sessionToken) return;
+    if (!isAuthenticated) {
+      setLoadingSession(false);
+      setSessionError('Open the checkout link you were given, or sign in to the console to start a demo checkout.');
+      return;
+    }
     let cancelled = false;
     setLoadingSession(true);
     merchantApi
@@ -132,7 +142,7 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [sessionToken, navigate]);
+  }, [sessionToken, navigate, isAuthenticated]);
 
   // Load public session details (never sends X-API-Key)
   useEffect(() => {
@@ -441,7 +451,7 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
                 </div>
                 <div className="mt-6 font-mono text-xs text-slate-400">Ref: {payment.paymentId}</div>
               </div>
-            ) : payment?.status === 'SUCCEEDED' ? (
+            ) : payment && PAID_STATUSES.includes(payment.status) ? (
               /* RECEIPT STATE (zero PSP internals exposed) */
               <div className="py-4">
                 <div className="flex flex-col items-center text-center">
@@ -484,6 +494,14 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
                       {formatTimestamp(payment.updatedAt || payment.createdAt)}
                     </span>
                   </div>
+                  {Number(payment.refundedAmount) > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Refunded</span>
+                      <span className="font-mono text-indigo-700">
+                        {formatCurrency(payment.refundedAmount, payment.currency)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-bold text-slate-900">
                     <span>Amount Paid</span>
                     <span className="font-mono">{formatCurrency(payment.amount, payment.currency)}</span>
@@ -772,6 +790,7 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
                     >
                       Async Delayed UPI (pending@upi)
                     </button>
+                    {isAuthenticated && (
                     <button
                       type="button"
                       disabled={creatingFailover}
@@ -781,6 +800,7 @@ export function CheckoutPage({ onSessionActive }: CheckoutPageProps) {
                       {creatingFailover && <Loader2 className="h-3 w-3 animate-spin" />}
                       Trigger Failover (.99 Amount)
                     </button>
+                    )}
                   </div>
                 </div>
 

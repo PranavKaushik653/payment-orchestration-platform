@@ -1,0 +1,19 @@
+# Local development profile: SPRING_PROFILES_ACTIVE=demo
+# Seeds a demo merchant + console user with PUBLICLY KNOWN credentials. Never deploy with this profile.
+app:
+  demo:
+    enabled: true
+    console-username: demo
+    console-password: demo-pass-1234
+  cors:
+    allow-localhost: true
+  webhook:
+    allow-http: true
+    allow-private-hosts: true
+  # Rate limits stay ON in demo mode but are relaxed so Postman runs and the k6 load test do not trip them.
+  ratelimit:
+    signup-per-hour: 1000
+    login-per-minute: 60
+    pay-per-minute: 100000
+    session-create-per-minute: 100000
+    customer-read-per-minute: 100000

@@ -19,22 +19,21 @@ public class SandboxWebhookController {
     private final SandboxWebhookSink sink;
     private final ObjectMapper mapper;
 
-    /** Public receiver: lets any HTTP caller (or the dispatcher) deliver webhooks into the sandbox inbox. */
+    /** Authenticated receiver. The inbox owner is the caller's merchant, never a value taken from the payload. */
     @PostMapping
-    public Map<String, Object> receive(@RequestBody String payload,
+    public Map<String, Object> receive(@RequestAttribute(AuthFilter.ATTR_MERCHANT) Merchant merchant,
+                                       @RequestBody String payload,
                                        @RequestHeader(value = "X-Webhook-Signature", required = false) String signature) {
-        String merchantId = "unknown";
         String type = "unknown";
         try {
             JsonNode n = mapper.readTree(payload);
-            merchantId = n.path("data").path("merchantId").asText("unknown");
             type = n.path("type").asText("unknown");
         } catch (Exception ignored) { }
-        sink.receive(merchantId, type, payload, signature);
+        sink.receive(merchant.getId(), type, payload, signature);
         return Map.of("received", true);
     }
 
-    /** Merchant's live inbox (newest first) for the dashboard. */
+    /** The merchant's own live inbox (newest first). */
     @GetMapping
     public List<SandboxWebhookSink.ReceivedWebhook> inbox(@RequestAttribute(AuthFilter.ATTR_MERCHANT) Merchant merchant) {
         return sink.recentFor(merchant.getId());

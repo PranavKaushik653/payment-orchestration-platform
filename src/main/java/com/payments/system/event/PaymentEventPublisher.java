@@ -85,7 +85,7 @@ public class PaymentEventPublisher {
         try {
             dispatcher.dispatch(event);
         } catch (Exception e) {
-            log.warn("Webhook {} not delivered ({}); replay via /api/v1/admin/webhooks/{{id}}/replay",
+            log.warn("Webhook {} not delivered ({}); replay via /api/v1/console/webhooks/{{id}}/replay",
                     event.eventId(), e.getMessage());
         }
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw, Webhook } from 'lucide-react';
-import { adminApi } from '../../api/client';
+import { consoleApi } from '../../api/client';
 import type { WebhookDeliveryResponse } from '../../types/api';
 import { formatRelativeTime, safePrettyJson } from '../../utils/format';
 import { DeliveryStatusBadge } from '../StatusBadge';
@@ -21,7 +21,7 @@ export function WebhookFeed({ deliveries, loading, onDeliveryReplayed }: Webhook
   const handleReplay = async (d: WebhookDeliveryResponse) => {
     setReplayingId(d.id);
     try {
-      const updated = await adminApi.replayWebhook(d.id);
+      const updated = await consoleApi.replayWebhook(d.id);
       onDeliveryReplayed(updated);
       addToast({
         variant: updated.status === 'DELIVERED' ? 'success' : 'error',

@@ -24,6 +24,22 @@ public final class PaymentExceptions {
         public MethodNotAllowedException(String message) { super(HttpStatus.UNPROCESSABLE_ENTITY, "Payment Method Not Allowed", message); }
     }
 
+    public static class ConflictException extends ApiException {
+        public ConflictException(String message) { super(HttpStatus.CONFLICT, "Conflict", message); }
+    }
+
+    public static class ForbiddenException extends ApiException {
+        public ForbiddenException(String message) { super(HttpStatus.FORBIDDEN, "Forbidden", message); }
+    }
+
+    public static class UnauthorizedException extends ApiException {
+        public UnauthorizedException(String message) { super(HttpStatus.UNAUTHORIZED, "Unauthorized", message); }
+    }
+
+    public static class TooManyRequestsException extends ApiException {
+        public TooManyRequestsException(String message) { super(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", message); }
+    }
+
     public static class RefundNotAllowedException extends ApiException {
         public RefundNotAllowedException(String message) { super(HttpStatus.UNPROCESSABLE_ENTITY, "Refund Not Allowed", message); }
     }

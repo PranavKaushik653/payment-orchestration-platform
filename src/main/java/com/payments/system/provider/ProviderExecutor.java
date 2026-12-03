@@ -21,8 +21,13 @@ public class ProviderExecutor {
     private final CircuitBreakerRegistry circuitBreakerRegistry;
     private final RetryRegistry retryRegistry;
 
+    /** Circuit breakers and retries are keyed per merchant + provider, so tenants are isolated from each other. */
+    public static String breakerName(String merchantId, com.payments.system.enums.Provider provider) {
+        return merchantId + ":" + provider.name();
+    }
+
     public ProviderResult execute(ProviderConnector connector, Payment payment, PaymentDetails details, int attemptNumber) {
-        String name = connector.getProvider().name();
+        String name = breakerName(payment.getMerchantId(), connector.getProvider());
         CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker(name);
         Retry retry = retryRegistry.retry(name);
 
@@ -31,7 +36,7 @@ public class ProviderExecutor {
         try {
             return guarded.get();
         } catch (CallNotPermittedException e) {
-            throw new ProviderUnavailableException(name, "CIRCUIT_OPEN", "circuit breaker is open");
+            throw new ProviderUnavailableException(connector.getProvider().name(), "CIRCUIT_OPEN", "circuit breaker is open");
         }
     }
 }

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Starts infra, backend and UI together. Usage (Git Bash / macOS / Linux, repo root):  ./dev.sh
+# Starts infra, backend (demo profile) and UI together. Usage (Git Bash / macOS / Linux, repo root):  ./dev.sh
 # Ctrl+C stops the backend and UI; run `docker compose down` to stop the containers.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 echo "==> Starting infrastructure (docker compose)..."
-docker compose up -d
+docker compose up -d --wait
 
-echo "==> Starting backend on http://localhost:8080 ..."
-./mvnw spring-boot:run &
+echo "==> Starting backend on http://localhost:8085 (demo profile: local-only demo login) ..."
+SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run &
 BACKEND_PID=$!
 
 echo "==> Starting UI on http://localhost:5173 ..."

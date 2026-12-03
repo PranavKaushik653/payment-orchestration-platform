@@ -10,5 +10,6 @@ import java.util.UUID;
 public interface WebhookDeliveryRepository extends JpaRepository<WebhookDelivery, UUID> {
     Optional<WebhookDelivery> findByEventId(String eventId);
     List<WebhookDelivery> findByPaymentIdOrderByCreatedAtAsc(UUID paymentId);
-    List<WebhookDelivery> findTop100ByOrderByCreatedAtDesc();
+    List<WebhookDelivery> findTop100ByMerchantIdOrderByCreatedAtDesc(String merchantId);
+    Optional<WebhookDelivery> findByIdAndMerchantId(UUID id, String merchantId);
 }

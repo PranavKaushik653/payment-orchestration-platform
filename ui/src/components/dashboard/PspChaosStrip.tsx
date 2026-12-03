@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, GitBranch, ServerCrash, SlidersHorizontal, X } from 'lucide-react';
-import { adminApi } from '../../api/client';
+import { consoleApi } from '../../api/client';
 import type {
   PaymentMethod,
   ProviderHealthStatus,
@@ -42,7 +42,7 @@ export function PspChaosStrip({
   const handleStatusChange = async (provider: ProviderName, status: ProviderHealthStatus) => {
     setUpdatingProvider(provider);
     try {
-      const updated = await adminApi.setProviderStatus(provider, status);
+      const updated = await consoleApi.setProviderStatus(provider, status);
       onProvidersChanged(providers.map((p) => (p.provider === provider ? updated : p)));
       addToast({
         variant: status === 'DOWN' ? 'info' : 'success',
@@ -65,15 +65,10 @@ export function PspChaosStrip({
     }
   };
 
-  const moveProviderInRule = async (method: PaymentMethod, index: number, direction: -1 | 1) => {
-    if (!routingRules) return;
-    const list = [...routingRules[method]];
-    const target = index + direction;
-    if (target < 0 || target >= list.length) return;
-    [list[index], list[target]] = [list[target], list[index]];
+  const saveRule = async (method: PaymentMethod, list: ProviderName[]) => {
     setSavingMethod(method);
     try {
-      const updated = await adminApi.updateRoutingRule(method, list);
+      const updated = await consoleApi.updateRoutingRule(method, list);
       onRoutingChanged(updated);
       addToast({
         variant: 'success',
@@ -90,6 +85,31 @@ export function PspChaosStrip({
       setSavingMethod(null);
     }
   };
+
+  const moveProviderInRule = async (method: PaymentMethod, index: number, direction: -1 | 1) => {
+    if (!routingRules) return;
+    const list = [...routingRules[method]];
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    await saveRule(method, list);
+  };
+
+  const removeProviderFromRule = async (method: PaymentMethod, provider: ProviderName) => {
+    if (!routingRules || routingRules[method].length <= 1) return;
+    await saveRule(method, routingRules[method].filter((p) => p !== provider));
+  };
+
+  const addProviderToRule = async (method: PaymentMethod, provider: ProviderName) => {
+    if (!routingRules || routingRules[method].includes(provider)) return;
+    await saveRule(method, [...routingRules[method], provider]);
+  };
+
+  /** PSPs that support this payment method and are not yet in its routing chain. */
+  const addableProviders = (method: PaymentMethod): ProviderName[] =>
+    providers
+      .filter((p) => p.supportedMethods.includes(method) && !(routingRules?.[method] ?? []).includes(p.provider))
+      .map((p) => p.provider);
 
   const getPriorityBadges = (provider: ProviderName): { method: PaymentMethod; rank: number }[] => {
     if (!routingRules) return [];
@@ -246,7 +266,7 @@ export function PspChaosStrip({
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              First gateway is primary; subsequent gateways act as automatic failover targets. Saved directly to Redis.
+              First gateway is primary; the rest are automatic failover targets, tried in order. Add or remove PSPs per payment method. Rules are saved to Redis and apply only to your account.
             </p>
 
             <div className="mt-5 space-y-4">
@@ -297,10 +317,35 @@ export function PspChaosStrip({
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            disabled={routingRules[method].length <= 1 || savingMethod !== null}
+                            onClick={() => removeProviderFromRule(method, prov)}
+                            className="rounded p-1 text-rose-500 hover:bg-rose-50 disabled:opacity-30"
+                            title="Remove from this chain"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
                     ))}
                   </div>
+                  {addableProviders(method).length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-slate-500">Add PSP:</span>
+                      {addableProviders(method).map((prov) => (
+                        <button
+                          key={prov}
+                          type="button"
+                          disabled={savingMethod !== null}
+                          onClick={() => addProviderToRule(method, prov)}
+                          className="rounded-full border border-dashed border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
+                        >
+                          + {PROVIDER_DISPLAY_NAMES[prov]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -65,7 +65,7 @@ export function KpiHealthHeader({
                 livePolling ? 'animate-pulse bg-indigo-600' : 'bg-slate-400'
               }`}
             />
-            {livePolling ? 'Live 3s' : 'Paused'}
+            {livePolling ? 'Live 5s' : 'Paused'}
           </button>
           <button
             type="button"

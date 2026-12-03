@@ -25,11 +25,13 @@ public class Merchant {
     @Column(name = "public_key", nullable = false, unique = true, length = 128)
     private String publicKey;
 
-    @Column(name = "secret_key", nullable = false, unique = true, length = 128)
-    private String secretKey;
+    /** SHA-256 of the secret API key. The key itself is never stored; null until one is generated. */
+    @Column(name = "secret_key_hash", unique = true, length = 64)
+    private String secretKeyHash;
 
-    @Column(name = "is_admin", nullable = false)
-    private boolean admin;
+    /** Non-secret display prefix of the current key, e.g. "sk_test_AbCd1234". */
+    @Column(name = "secret_key_prefix", length = 32)
+    private String secretKeyPrefix;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "merchant_payment_methods", joinColumns = @JoinColumn(name = "merchant_id"))

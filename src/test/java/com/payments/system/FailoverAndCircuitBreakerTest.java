@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.payments.system.enums.AttemptStatus;
 import com.payments.system.enums.Provider;
 import com.payments.system.model.PaymentAttempt;
+import com.payments.system.provider.ProviderExecutor;
 import com.payments.system.repository.PaymentAttemptRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.DisplayName;
@@ -82,16 +83,30 @@ class FailoverAndCircuitBreakerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Every provider in the chain DOWN -> FAILED / ALL_PROVIDERS_UNAVAILABLE")
+    @DisplayName("Every provider in the CARD chain DOWN -> FAILED / ALL_PROVIDERS_UNAVAILABLE (3 attempts)")
     void allDown() throws Exception {
         setHealth(Provider.DIRECT_CARD_GATEWAY, "DOWN");
         setHealth(Provider.RAZORPAY_SIM, "DOWN");
+        setHealth(Provider.CASHFREE_SIM, "DOWN");
 
         JsonNode p = charge("50.00", "CARD", CARD_OK);
 
         assertThat(p.get("status").asText()).isEqualTo("FAILED");
         assertThat(p.get("errorCode").asText()).isEqualTo("ALL_PROVIDERS_UNAVAILABLE");
-        assertThat(attempts(p)).hasSize(2);
+        assertThat(attempts(p)).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("Two PSPs DOWN -> Cashfree (3rd in the CARD chain) still completes the payment")
+    void cashfreeIsFinalFallbackForCards() throws Exception {
+        setHealth(Provider.DIRECT_CARD_GATEWAY, "DOWN");
+        setHealth(Provider.RAZORPAY_SIM, "DOWN");
+
+        JsonNode p = charge("50.00", "CARD", CARD_OK);
+
+        assertThat(p.get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(p.get("assignedProvider").asText()).isEqualTo("CASHFREE_SIM");
+        assertThat(attempts(p)).hasSize(3);
     }
 
     @Test
@@ -100,7 +115,7 @@ class FailoverAndCircuitBreakerTest extends AbstractIntegrationTest {
         setHealth(Provider.DIRECT_CARD_GATEWAY, "DOWN");
         for (int i = 0; i < 4; i++) charge("20.00", "CARD", CARD_OK);   // 2 calls each (retry) => 8 failures
 
-        assertThat(cbRegistry.circuitBreaker("DIRECT_CARD_GATEWAY").getState())
+        assertThat(cbRegistry.circuitBreaker(ProviderExecutor.breakerName(MERCHANT_ID, Provider.DIRECT_CARD_GATEWAY)).getState())
                 .isEqualTo(CircuitBreaker.State.OPEN);
 
         JsonNode p = charge("20.00", "CARD", CARD_OK);

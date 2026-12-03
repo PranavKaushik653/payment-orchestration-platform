@@ -1,0 +1,18 @@
+# Production profile: SPRING_PROFILES_ACTIVE=prod
+# ProdSafetyCheck refuses to start if demo mode, localhost CORS, http/private webhooks or disabled rate limits are configured.
+spring:
+  jpa:
+    show-sql: false
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

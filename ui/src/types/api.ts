@@ -132,3 +132,27 @@ export interface MetricsSummary {
     kafka: 'UP' | 'DOWN' | 'DISABLED' | string;
   };
 }
+
+export interface LoginResponse {
+  token: string;
+  expiresAt: string;
+  username: string;
+  merchantId: string;
+  merchantName: string;
+}
+
+export interface AccountResponse {
+  merchantId: string;
+  name: string;
+  publicKey: string;
+  apiKeyPrefix: string | null;
+  webhookUrl: string | null;
+  webhookSecret: string;
+  allowedMethods: PaymentMethod[];
+}
+
+export interface ApiKeyIssued {
+  apiKey: string;
+  prefix: string;
+  message: string;
+}

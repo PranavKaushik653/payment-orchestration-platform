@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ShieldCheck, Terminal, CreditCard, Settings, X } from 'lucide-react';
-import { getApiBaseUrl, getMerchantApiKey, setApiConfig } from '../api/client';
-import { useToast } from './ToastContext';
+import { ShieldCheck, Terminal, CreditCard, LogOut, UserRound } from 'lucide-react';
+import { getApiBaseUrl } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { AccountModal } from './AccountModal';
 
 interface TopBannerProps {
   activeSessionToken: string | null;
@@ -11,12 +12,11 @@ interface TopBannerProps {
 export function TopBanner({ activeSessionToken }: TopBannerProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { addToast } = useToast();
+  const { user, isAuthenticated, logout } = useAuth();
 
   const isCheckout = location.pathname.startsWith('/checkout');
-  const [configOpen, setConfigOpen] = useState(false);
-  const [baseUrl, setBaseUrl] = useState(getApiBaseUrl);
-  const [apiKey, setApiKey] = useState(getMerchantApiKey);
+  const isLogin = location.pathname === '/login';
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const goDashboard = () => navigate('/dashboard');
   const goCheckout = () => {
@@ -27,16 +27,9 @@ export function TopBanner({ activeSessionToken }: TopBannerProps) {
     }
   };
 
-  const saveConfig = (e: React.FormEvent) => {
-    e.preventDefault();
-    setApiConfig(baseUrl, apiKey);
-    setConfigOpen(false);
-    addToast({
-      variant: 'success',
-      title: 'Sandbox API settings updated',
-      description: `Connected to ${getApiBaseUrl()}`,
-    });
-    window.location.reload();
+  const signOut = async () => {
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -82,7 +75,8 @@ export function TopBanner({ activeSessionToken }: TopBannerProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Quick Role / View Switcher */}
+            {/* Quick Role / View Switcher (signed-in merchants only) */}
+            {isAuthenticated && !isLogin && (
             <nav
               aria-label="Workspace view switcher"
               className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1"
@@ -114,83 +108,34 @@ export function TopBanner({ activeSessionToken }: TopBannerProps) {
                 <span className="sm:hidden">Checkout</span>
               </button>
             </nav>
+            )}
 
-            {!isCheckout && (
-              <button
-                type="button"
-                onClick={() => setConfigOpen(true)}
-                title="API & Merchant Key Settings"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <Settings className="h-4 w-4" />
-              </button>
+            {isAuthenticated && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen(true)}
+                  title="Account & API keys"
+                  className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <UserRound className="h-4 w-4" />
+                  <span className="hidden max-w-[10rem] truncate md:inline">{user?.merchantName || user?.username}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  title="Sign out"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </>
             )}
           </div>
         </div>
       </header>
 
-      {/* API Settings Modal (Console only) */}
-      {configOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-elevated">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Sandbox Connection Settings</h2>
-              <button
-                type="button"
-                onClick={() => setConfigOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Defaults to <code className="font-mono text-slate-700">VITE_API_BASE_URL</code> and the seeded demo merchant key.
-            </p>
-            <form onSubmit={saveConfig} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Backend Base URL</label>
-                <input
-                  type="url"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  placeholder="http://localhost:8080"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Merchant / Admin API Key</label>
-                <input
-                  type="text"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  placeholder="sk_test_demo_secret"
-                  required
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApiConfig('', '');
-                    window.location.reload();
-                  }}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                >
-                  Reset Defaults
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-navy-700 px-4 py-2 text-xs font-semibold text-white hover:bg-navy-800"
-                >
-                  Save &amp; Reconnect
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {accountOpen && <AccountModal onClose={() => setAccountOpen(false)} />}
     </>
   );
 }

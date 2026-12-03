@@ -37,7 +37,7 @@ public abstract class AbstractSimConnector implements ProviderConnector {
 
     @Override
     public ProviderResult process(Payment payment, PaymentDetails details, int attemptNumber) {
-        ProviderHealthStatus h = health.get(provider);
+        ProviderHealthStatus h = health.get(payment.getMerchantId(), provider);
         if (h == ProviderHealthStatus.DOWN) {
             throw new ProviderUnavailableException(provider.name(), "PROVIDER_DOWN", "503 Service Unavailable (chaos: DOWN)");
         }

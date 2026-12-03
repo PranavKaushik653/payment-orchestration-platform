@@ -9,6 +9,7 @@ import com.payments.system.model.Merchant;
 import com.payments.system.model.WebhookDelivery;
 import com.payments.system.repository.MerchantRepository;
 import com.payments.system.repository.WebhookDeliveryRepository;
+import com.payments.system.security.WebhookUrlPolicy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -35,13 +36,15 @@ public class WebhookDispatcher {
     private final SandboxWebhookSink sink;
     private final ObjectMapper mapper;
     private final RestClient restClient;
+    private final WebhookUrlPolicy urlPolicy;
 
     public WebhookDispatcher(WebhookDeliveryRepository deliveries, MerchantRepository merchants,
-                             SandboxWebhookSink sink, ObjectMapper mapper) {
+                             SandboxWebhookSink sink, ObjectMapper mapper, WebhookUrlPolicy urlPolicy) {
         this.deliveries = deliveries;
         this.merchants = merchants;
         this.sink = sink;
         this.mapper = mapper;
+        this.urlPolicy = urlPolicy;
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(3000);
         f.setReadTimeout(5000);
@@ -64,8 +67,8 @@ public class WebhookDispatcher {
     }
 
     /** Manual re-trigger from the dashboard. Never throws on delivery failure; inspect the returned row. */
-    public WebhookDelivery replay(UUID deliveryId) {
-        WebhookDelivery delivery = deliveries.findById(deliveryId)
+    public WebhookDelivery replay(UUID deliveryId, String merchantId) {
+        WebhookDelivery delivery = deliveries.findByIdAndMerchantId(deliveryId, merchantId)
                 .orElseThrow(() -> new PaymentExceptions.NotFoundException("Webhook delivery not found: " + deliveryId));
         Merchant merchant = merchants.findById(delivery.getMerchantId())
                 .orElseThrow(() -> new PaymentExceptions.NotFoundException("Merchant not found: " + delivery.getMerchantId()));
@@ -101,6 +104,8 @@ public class WebhookDispatcher {
                 sink.receive(d.getMerchantId(), d.getEventType(), d.getPayload(), signature);
                 status = 200;
             } else {
+                // Re-validated on every attempt (not only at configuration time) to narrow DNS-rebinding windows.
+                urlPolicy.requireSafe(d.getTargetUrl());
                 status = restClient.post()
                         .uri(d.getTargetUrl())
                         .contentType(MediaType.APPLICATION_JSON)

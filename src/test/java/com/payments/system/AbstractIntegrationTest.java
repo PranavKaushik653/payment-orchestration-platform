@@ -109,7 +109,7 @@ public abstract class AbstractIntegrationTest {
     // ───────────── Chaos ─────────────
 
     protected void setHealth(Provider provider, String status) throws Exception {
-        mockMvc.perform(patch("/api/v1/admin/providers/" + provider + "/status")
+        mockMvc.perform(patch("/api/v1/console/providers/" + provider + "/status")
                         .header("X-API-Key", SK).contentType(MediaType.APPLICATION_JSON)
                         .content(om.writeValueAsString(Map.of("status", status))))
                 .andExpect(status().isOk());

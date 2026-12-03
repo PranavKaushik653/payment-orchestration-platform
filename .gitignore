@@ -39,4 +39,8 @@ build/
 .vscode
 ui/node_modules
 ui/dist
+ui/.envui/dist/
 ui/.env
+ui/.env.local
+ui/*.local
+ui/*.tsbuildinfo

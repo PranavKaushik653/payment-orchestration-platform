@@ -11,6 +11,14 @@ spring:
 app:
   kafka:
     enabled: false
+  demo:
+    enabled: true
+    console-username: demo
+    console-password: demo-pass-1234
+  auth:
+    bcrypt-cost: 4
+  ratelimit:
+    enabled: false
   sandbox:
     timeout-ms: 20
     degraded-latency-ms: 50

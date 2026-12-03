@@ -3,6 +3,7 @@ package com.payments.system;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.payments.system.model.Merchant;
 import com.payments.system.repository.MerchantRepository;
+import com.payments.system.security.ApiKeys;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,10 +35,10 @@ class SessionSecurityIsolationTest extends AbstractIntegrationTest {
     void sessionToken_cannotAccessAdmin() throws Exception {
         String token = createSession("120.00");
 
-        assertThat(statusOf(get("/api/v1/admin/providers").header("X-API-Key", token))).isIn(401, 403);
-        assertThat(statusOf(get("/api/v1/admin/providers").header("Authorization", "Bearer " + token))).isIn(401, 403);
-        assertThat(statusOf(get("/api/v1/admin/metrics/summary").header("X-API-Key", token))).isIn(401, 403);
-        assertThat(statusOf(patch("/api/v1/admin/providers/RAZORPAY_SIM/status").header("X-API-Key", token)
+        assertThat(statusOf(get("/api/v1/console/providers").header("X-API-Key", token))).isIn(401, 403);
+        assertThat(statusOf(get("/api/v1/console/providers").header("Authorization", "Bearer " + token))).isIn(401, 403);
+        assertThat(statusOf(get("/api/v1/console/metrics/summary").header("X-API-Key", token))).isIn(401, 403);
+        assertThat(statusOf(patch("/api/v1/console/providers/RAZORPAY_SIM/status").header("X-API-Key", token)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DOWN\"}"))).isIn(401, 403);
         assertThat(statusOf(post("/api/v1/checkout/sessions").header("X-API-Key", token)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -49,8 +50,8 @@ class SessionSecurityIsolationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("Missing / unknown credentials -> 401")
     void unauthenticated() throws Exception {
-        assertThat(statusOf(get("/api/v1/admin/providers"))).isEqualTo(401);
-        assertThat(statusOf(get("/api/v1/admin/providers").header("X-API-Key", "sk_test_wrong"))).isEqualTo(401);
+        assertThat(statusOf(get("/api/v1/console/providers"))).isEqualTo(401);
+        assertThat(statusOf(get("/api/v1/console/providers").header("X-API-Key", "sk_test_wrong"))).isEqualTo(401);
         assertThat(statusOf(get("/api/v1/checkout/sessions/cs_test_doesnotexist"))).isEqualTo(401);
     }
 
@@ -80,7 +81,8 @@ class SessionSecurityIsolationTest extends AbstractIntegrationTest {
     void demoMerchantSeeded() {
         Merchant m = merchantRepository.findById(MERCHANT_ID).orElseThrow();
         assertThat(m.getPublicKey()).isEqualTo("pk_test_demo_public");
-        assertThat(m.getSecretKey()).isEqualTo("sk_test_demo_secret");
+        assertThat(m.getSecretKeyHash()).isEqualTo(ApiKeys.hash("sk_test_demo_secret"));
+        assertThat(m.getSecretKeyHash()).as("plaintext key is never stored").doesNotContain("sk_test_demo_secret");
         assertThat(m.getAllowedMethods()).hasSize(3);
         assertThat(m.getWebhookSecret()).isNotBlank();
     }

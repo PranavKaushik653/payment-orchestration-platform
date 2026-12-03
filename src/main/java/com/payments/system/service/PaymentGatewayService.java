@@ -155,7 +155,11 @@ public class PaymentGatewayService {
         }
         PaymentDetails d = c.details();
         switch (c.method()) {
-            case CARD -> require(d != null && notBlank(d.getCardNumber()), "paymentDetails.cardNumber is required for CARD");
+            case CARD -> {
+                require(d != null && notBlank(d.getCardNumber()), "paymentDetails.cardNumber is required for CARD");
+                // Sandbox only: refuse anything that is not a well-known test card so real card numbers are never collected.
+                require(SandboxInstruments.isTestCard(d.getCardNumber()), SandboxInstruments.CARD_REJECTED_MESSAGE);
+            }
             case UPI -> require(d != null && notBlank(d.getUpiId()), "paymentDetails.upiId is required for UPI");
             case WALLET -> require(d != null && notBlank(d.getWalletId()), "paymentDetails.walletId is required for WALLET");
         }
@@ -168,7 +172,7 @@ public class PaymentGatewayService {
     }
 
     private Payment execute(Payment payment, ChargeCommand c) {
-        List<ProviderConnector> chain = routingEngine.route(c.method());
+        List<ProviderConnector> chain = routingEngine.route(c.merchant().getId(), c.method());
         ProviderResult result = null;
         String fallbackReason = null;
         int attemptNo = 0;
